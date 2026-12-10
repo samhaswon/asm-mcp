@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<root date="2026-03-29" version="sample-1">
+  <extension name="SSE2">
+    <instruction asm="ADD" category="BINARY" extension="BASE" iclass="ADD"
+      iform="ADD_GPRv_GPRv" isa-set="I86" opcode="01" string="ADD (r64, r64)"
+      summary="Add two operands">
+      <operand idx="1" name="REG0" type="reg" width="64" r="1" w="1">RAX,RBX</operand>
+      <operand idx="2" name="REG1" type="reg" width="64" r="1">RCX,RDX</operand>
+      <architecture name="SKL">
+        <IACA version="3.0" TP="0.50" latency="1" uops="1" ports="1*p015"/>
+        <measurement TP_loop="0.50" TP_unrolled="0.50" uops="1" ports="1*p015">
+          <latency start_op="1" target_op="1" cycles="1"/>
+          <latency start_op="2" target_op="1" cycles="1"/>
+        </measurement>
+      </architecture>
+    </instruction>
+    <instruction asm="MOV" category="DATAXFER" extension="BASE" iclass="MOV"
+      iform="MOV_GPRv_MEMv" opcode="8B" string="MOV (r64, m64)">
+      <operand idx="1" name="REG0" type="reg" width="64"/>
+      <operand idx="2" name="MEM0" type="mem" width="64"/>
+    </instruction>
+  </extension>
+</root>

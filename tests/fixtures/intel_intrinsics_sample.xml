@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<intrinsics_list version="3.6.9" date="07/12/2024">
+  <intrinsic name="_mm_add_ps" tech="SSE" header="xmmintrin.h" category="Arithmetic">
+    <return type="__m128" etype="V" />
+    <parameter varname="a" type="__m128" />
+    <parameter varname="b" type="__m128" />
+    <description>Add packed single-precision floating-point elements.</description>
+    <operation>FOR j := 0 to 3</operation>
+    <CPUID>SSE</CPUID>
+    <CPUID>SSE2</CPUID>
+    <instruction name="ADDPS" form="xmm, xmm" xed="ADDPS_XMM_XMM" />
+    <instruction name="VADDPS" form="xmm, xmm, xmm" xed="VADDPS_XMM_XMM_XMM" />
+    <perf>
+      <architecture name="SKL" latency="4" throughput="0.5" />
+    </perf>
+  </intrinsic>
+  <intrinsic name="_mm_legacy" rettype="int" tech="MMX" header="mmintrin.h">
+    <parameter varname="value" type="int" />
+    <category>Other</category>
+    <instruction name="emms" form="" />
+  </intrinsic>
+  <intrinsic name="_mm_composite" sequence="TRUE" tech="SVML">
+    <header>immintrin.h</header>
+    <instruction name="FIRST" form="xmm" />
+    <instruction name="SECOND" form="xmm" />
+  </intrinsic>
+</intrinsics_list>
