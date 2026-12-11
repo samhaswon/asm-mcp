@@ -41,29 +41,26 @@ def _number(value: str | None) -> float | None:
 def _performance(intrinsic: ET.Element) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     for perf in intrinsic.findall("perf") + intrinsic.findall("performance"):
-        architecture = perf.find("architecture")
-        item: dict[str, Any] = {
-            "microarchitecture": (
-                architecture.get("name", "") if architecture is not None else ""
-            ),
-            "kind": perf.get("kind", "unspecified"),
-            "attributes": dict(perf.attrib),
-            "architecture": dict(architecture.attrib) if architecture is not None else None,
-            "latency": _number(architecture.get("latency")) if architecture is not None else None,
-            "throughput": (
-                _number(architecture.get("throughput")) if architecture is not None else None
-            ),
-            "units": {"latency": "cycles", "throughput": "cycles_per_instruction"},
-        }
-        item["metrics"] = [
-            _metadata(node) for node in perf if node.tag != "architecture"
-        ]
-        entries.append(item)
+        architectures = perf.findall("architecture")
+        metrics = [_metadata(node) for node in perf if node.tag != "architecture"]
+        for architecture in architectures or [None]:
+            attrs = architecture.attrib if architecture is not None else {}
+            entries.append({
+                "microarchitecture": attrs.get("name", ""),
+                "kind": perf.get("kind", "unspecified"),
+                "attributes": dict(perf.attrib),
+                "architecture": dict(attrs) if architecture is not None else None,
+                "latency": _number(attrs.get("latency")),
+                "throughput": _number(attrs.get("throughput")),
+                "units": {"latency": "cycles", "throughput": "cycles_per_instruction"},
+                "metrics": metrics,
+            })
     return entries
 
 
 def parse(path: Path, metadata: dict[str, str]) -> Iterator[dict[str, Any]]:
-    """Yield normalized intrinsic records from an Intel Guide XML snapshot.
+    """
+    Yield normalized intrinsic records from an Intel Guide XML snapshot.
 
     :param path: Path to the validated local XML snapshot.
     :param metadata: Dataset metadata updated with XML version and publication date.
@@ -126,7 +123,7 @@ def parse(path: Path, metadata: dict[str, str]) -> Iterator[dict[str, Any]]:
             "name": name,
             "description": _text(intrinsic.find("description")),
             "features": features,
-            "categories": categories,
+            "categories": list(dict.fromkeys(categories)),
             "technology": intrinsic.get("tech"),
             "mappings": mappings,
             "parameters": parameters,

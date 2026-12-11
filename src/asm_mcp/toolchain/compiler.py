@@ -35,6 +35,7 @@ _DIRECTIVE_RE = re.compile(r"^\s*#\s*([A-Za-z_][A-Za-z_0-9]*)\b(.*)$")
 _INCLUDE_RE = re.compile(r"<([A-Za-z0-9_./+-]+)>\s*")
 _DIRECTIVES = {"include", "define", "undef", "if", "ifdef", "ifndef", "elif", "else", "endif"}
 _UNSAFE_IDENTIFIERS = {"_Pragma", "__pragma", "__has_include", "__has_embed"}
+_PP_NUMBER = re.compile(r"[0-9](?:[eEpP][+-]|'[0-9A-Za-z_]|[0-9A-Za-z_.])*")
 
 
 def _validate_source(source: str) -> None:
@@ -100,6 +101,11 @@ def _sanitize_c_tokens(source: str) -> str:
             comment = source[index:end + 2]
             result.append("".join("\n" if char == "\n" else " " for char in comment))
             index = end + 2
+        elif (source[index] in "0123456789"
+              and (index == 0 or not (source[index - 1].isalnum() or source[index - 1] == "_"))
+              and (number := _PP_NUMBER.match(source, index))):
+            result.append(number.group())
+            index = number.end()
         elif source[index] in {"'", '"'}:
             quote = source[index]
             end = index + 1

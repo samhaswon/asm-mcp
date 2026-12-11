@@ -139,10 +139,12 @@ def _is_vector_type(type_name: str, width: int) -> bool:
 
 
 def _element_type_alias(element_type: str | None) -> str | None:
-    match = re.fullmatch(r"(si|ui|i|u)([0-9]+)", (element_type or "").lower())
+    match = re.fullmatch(r"(si|ui|i|u|f|fp)([0-9]+)", (element_type or "").lower())
     if match is None:
         return None
     prefix, width = match.groups()
+    if prefix.startswith("f"):
+        return "float" + width
     return ("uint" if prefix.startswith("u") else "int") + width
 
 
@@ -166,7 +168,7 @@ def _index_form(con: sqlite3.Connection, record: Record) -> None:
         )
     operands = record["operands"]
     _filters(con, "form_filters", rowid, {
-        "feature": record["features"],
+        "feature": [*record["features"], record["source_attributes"].get("extension")],
         "category": record["categories"],
         "operand_type": [
             value for op in operands

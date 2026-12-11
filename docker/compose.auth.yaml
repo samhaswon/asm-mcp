@@ -1,0 +1,11 @@
+services:
+  asm-mcp:
+    environment:
+      ASM_MCP_BEARER_TOKEN_FILE: /run/secrets/mcp_bearer_token
+    secrets:
+      - source: mcp_bearer_token
+        target: mcp_bearer_token
+
+secrets:
+  mcp_bearer_token:
+    file: ${ASM_MCP_BEARER_TOKEN_FILE:?Set ASM_MCP_BEARER_TOKEN_FILE to a token file}

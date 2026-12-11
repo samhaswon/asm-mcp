@@ -68,6 +68,8 @@ class LlvmMcaTests(unittest.TestCase):
         self.assertEqual(region["instruction_count"], 2)
         self.assertEqual(region["instruction_census"], {"add": 2})
         self.assertEqual(region["metrics"]["BlockRThroughput"], 0.5)
+        self.assertEqual(region["metrics"]["uOpsPerCycle"], 2)
+        self.assertEqual(region["metrics"]["DispatchWidth"], 6)
         self.assertEqual(runner.arguments[0], "llvm-mca")
 
     def test_rejects_cpu_fallback(self):
@@ -102,6 +104,7 @@ class LlvmMcaIntegrationTests(unittest.TestCase):
         self.assertEqual(intel["regions"][0]["instruction_census"], {"add": 1})
         self.assertEqual(vector["regions"][0]["instruction_census"], {"vaddps": 1})
         self.assertIn("TimelineView", att["regions"][0]["optional_views"])
+        self.assertEqual(att["regions"][0]["instruction_census"], {"addq": 1})
         self.assertIsNotNone(att["regions"][0]["resource_pressure"])
         self.assertIn("DispatchStatistics", dispatch["regions"][0]["optional_views"])
 

@@ -43,6 +43,11 @@ class CompilerValidationTests(unittest.TestCase):
     def test_ignores_asm_text_in_comments_and_literals(self) -> None:
         _validate_source('const char *text = "asm __asm__"; /* asm */ int f(void) { return 0; }')
 
+    def test_accepts_digit_separators_and_character_literals(self) -> None:
+        _validate_source("int f() { return 1'000 + 0xF'F + 'a'; }")
+        with self.assertRaisesRegex(ValueError, "inline assembly"):
+            _validate_source("int n = 1'000; asm(\"nop\");")
+
     def test_rejects_arbitrary_compiler_and_option_values(self) -> None:
         valid = ("c", None, "O2", "x86_64", "x86-64", (), "intel", ("object",))
         with self.assertRaises(ValueError):
@@ -94,7 +99,7 @@ class CompilerValidationTests(unittest.TestCase):
         except ToolchainError as error:
             self.skipTest(f"G++ is unavailable: {error}")
         result = compile_source(
-            "#include <cstdint>\nuint64_t answer() { return 42; }",
+            "#include <cstdint>\nuint64_t answer() { return 1'000; }",
             compiler="g++", language="c++", standard="c++17", features=("avx2",),
             outputs=("object",),
         )

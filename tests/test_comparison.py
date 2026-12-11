@@ -72,6 +72,19 @@ class InstructionCensusTests(unittest.TestCase):
         self.assertEqual(result["instructions"][1]["form_status"], "unmatched")
         self.assertEqual(result["memory_access_counts"], {"unknown": 1})
 
+    def test_form_resolution_considers_later_reference_pages(self):
+        class Reference:
+            def get_instruction(self, mnemonic, *, limit, offset=0):
+                if offset == 0:
+                    return {"forms": [{"operands": []}] * limit, "next_offset": limit}
+                return {"forms": [{"id": "second-page", "operands": [{"kind": "register"}]}]}
+
+        result = instruction_census(
+            [{"mnemonic": "bswap", "operands": "eax", "bytes": "0fc8"}],
+            reference=Reference(),
+        )
+        self.assertEqual(result["form_counts"], {"second-page": 1})
+
     def test_assembly_text_counts_bytes_when_present(self):
         result = instruction_census("add rax, rbx\nret")
 

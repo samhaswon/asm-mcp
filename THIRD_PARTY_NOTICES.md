@@ -11,6 +11,8 @@ Local datasets and the components supplied by the Python installation retain the
 | GCC | C/C++ compilation | [GPLv3 or later](https://gcc.gnu.org/onlinedocs/gcc/Copying.html) |
 | GNU binutils | GNU assembler invoked by GCC | [GPLv3 or later](https://www.gnu.org/software/binutils/) |
 | Bubblewrap | Linux process and filesystem isolation | [LGPL-2.0-or-later](https://github.com/containers/bubblewrap/blob/main/COPYING) |
+| Python MCP SDK | Streamable HTTP and stdio protocol implementation | [MIT license](https://github.com/modelcontextprotocol/python-sdk/blob/main/LICENSE) |
+| libseccomp | Linux syscall filter for server egress restrictions | [LGPL-2.1-only](https://github.com/seccomp/libseccomp/blob/main/LICENSE) |
 | setuptools | Python package build backend | [MIT license](https://github.com/pypa/setuptools/blob/main/LICENSE) |
 | Intel Intrinsics Guide | Operator-supplied reference XML | Review the terms accompanying the [Intel download](https://www.intel.com/content/www/us/en/content-details/778560/intel-intrinsics-guide-download.html) and the [Intel terms of use](https://www.intel.com/content/www/us/en/legal/terms-of-use.html). |
 | uops.info | Operator-supplied instruction and performance XML | [uops.info XML and attribution information](https://uops.info/xml.html). The source credits Intel XED for operand information. |

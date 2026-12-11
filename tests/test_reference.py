@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from asm_mcp import ReferenceDatabase, ReferenceError, build_database, validate_dataset
+from asm_mcp.analysis.instruction_census import instruction_census
 
 FIXTURES = Path(__file__).parent / "fixtures"
 INTEL = FIXTURES / "intel_intrinsics_sample.xml"
@@ -108,6 +109,52 @@ class ReferenceTests(unittest.TestCase):
             self.assertEqual(database.get_performance("MOV", "SKL")["forms"][0]["performance"], [])
             with self.assertRaisesRegex(ReferenceError, "unknown microarchitecture"):
                 database.get_performance("ADD", "SKX")
+
+    def test_reference_coverage_methods_keep_evidence_scoped(self) -> None:
+        build_database(self.path, intel=INTEL, uops=UOPS)
+        with ReferenceDatabase(self.path) as database:
+            extensions = {item["name"].casefold(): item["available_in"]
+                          for item in database.list_isa_extensions()}
+            self.assertIn("intel_intrinsics", extensions["sse"])
+            self.assertIn("uops_instruction_forms", extensions["base"])
+
+            features = database.get_cpu_features("skylake")
+            self.assertFalse(features["authoritative_feature_data_available"])
+            self.assertIsNone(features["authoritative_features"])
+            self.assertEqual(
+                features["measured_instruction_feature_evidence"],
+                [{"feature": "I86", "measured_form_count": 1}],
+            )
+
+            comparison = database.compare_performance("ADD", ["SKL", "skylake"])
+            self.assertEqual(len(comparison["comparisons"]), 2)
+            self.assertEqual(
+                comparison["comparisons"][0]["forms"][0]["performance"],
+                comparison["comparisons"][1]["forms"][0]["performance"],
+            )
+            missing = database.compare_performance("MOV", ["SKL"])
+            self.assertEqual(missing["comparisons"][0]["forms"][0]["performance"], [])
+            with self.assertRaisesRegex(ReferenceError, "between 1 and 16"):
+                database.compare_performance("ADD", [])
+
+    def test_decorated_forms_resolve_in_att_census_and_filters(self) -> None:
+        build_database(self.path, uops=UOPS)
+        with ReferenceDatabase(self.path) as database:
+            report = instruction_census(
+                [{"mnemonic": "addq", "operands": "%rbx, %rax", "bytes": "4801d8"}],
+                syntax="att", reference=database,
+            )
+            self.assertEqual(report["form_counts"], {"ADD_GPRv_GPRv": 1})
+            report = instruction_census(
+                [{"mnemonic": "movq", "operands": "(%rax), %rbx", "bytes": "488b18"}],
+                syntax="att", reference=database,
+            )
+            self.assertEqual(report["memory_operation_counts"], {"unknown": 1})
+            self.assertEqual(report["operand_width_counts"], {"64": 2})
+            results = database.search_instructions(
+                isa_extensions=["BASE"], operand_types=["float64"],
+            )["results"]
+            self.assertEqual([item["mnemonic"] for item in results], ["MOV"])
 
     def test_same_name_variants_and_ambiguous_exact_mappings(self) -> None:
         intel = self.path.with_suffix(".intel.xml")

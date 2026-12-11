@@ -20,9 +20,10 @@ python -m pip install .
 
 This installs the `asm-mcp` command. Reference queries require Python with
 SQLite FTS5. The native tool commands require an x86-64 Linux installation with
-a Debian-style system toolchain, Bubblewrap at `/usr/bin/bwrap`, and user
-namespaces enabled. On Ubuntu 24.04 the package names are `bubblewrap`, `gcc`,
-`g++`, `clang-18`, and `llvm-18`. The tested versions are LLVM/Clang 18.1.3,
+a Debian-style system toolchain, Bubblewrap at `/usr/bin/bwrap`, libseccomp,
+and user namespaces enabled. On Ubuntu 24.04 the package names are
+`bubblewrap`, `libseccomp2`, `gcc`, `g++`, `clang-18`, and `llvm-18`.
+The tested versions are LLVM/Clang 18.1.3,
 GCC 12 and 13, and Bubblewrap 0.9.0.
 
 `asm-mcp toolchain list` reports the installed executables and their exact
@@ -43,6 +44,8 @@ The `data build` command replaces the database with a snapshot. Pass both
 sources together when both datasets should be present; running it again with
 only one source creates a snapshot containing only that source. The build date records when ASM-MCP acquires the supplied local file.
 Open readers retain their current snapshot until they reopen the database.
+Rebuild snapshots with importer versions before 0.1.1 to pick up normalized
+uops.info mnemonics and ISA extension filters.
 
 The input sources are validated and imported into a local database. Optional
 SHA-256 values can be supplied using `--intel-sha256` and `--uops-sha256`.
@@ -101,7 +104,7 @@ asm-mcp compare compilers kernel.c --compiler gcc --compiler gcc --compiler-vers
 The compiler accepts self-contained C and C++ with relative angle-bracket
 system includes such as `<immintrin.h>`. Use the assembly command for inline
 assembly snippets. LLVM MC accepts Intel and AT&T syntax with a restricted
-set of assembler directives.
+set of assembler directives. Use `#` or `//` for assembly comments.
 Use `encode` with a single instruction and `decode` with one instruction's raw
 bytes. Use `disassemble --offset` to set a base address for raw bytes. Binary
 fields in JSON are hexadecimal strings. An explicit `--output` writes an
@@ -119,6 +122,13 @@ get`. LLVM 18 returns timeline and dispatch statistics as JSON. Its optional
 bottleneck and scheduler reports are available as labeled text.
 `census --reference` uses the configured reference database to resolve
 instruction forms where the decoded inputs identify a unique candidate.
+
+## Serve over MCP
+
+Install the server extra with `python -m pip install '.[mcp]'` and start
+`asm-mcp serve --transport streamable-http`. The default endpoint is
+`http://127.0.0.1:8080/mcp`. See [MCP deployment](docs/deployment.md) for the
+initialized Docker image, authentication, limits, and Codex configuration.
 
 ## Python API
 

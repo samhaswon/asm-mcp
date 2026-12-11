@@ -1,5 +1,6 @@
 import unittest
 
+from asm_mcp.analysis.llvm_mca import analyze_assembly
 from asm_mcp.toolchain.assembler import assemble, encode_instruction, validate_assembly
 
 
@@ -23,6 +24,13 @@ class AssemblyValidationTests(unittest.TestCase):
             with self.subTest(source=source):
                 with self.assertRaisesRegex(ValueError, "unsupported assembler directive"):
                     validate_assembly(source)
+
+    def test_rejects_block_comments_before_tool_invocation(self):
+        for consumer in (assemble, analyze_assembly):
+            with self.subTest(consumer=consumer):
+                with self.assertRaisesRegex(ValueError, "block comment"):
+                    consumer("/* comment */ nop")
+        self.assertEqual(validate_assembly('.ascii "/*"'), '.ascii "/*"')
 
     def test_rejects_unsafe_section_forms(self):
         for source in ('.section .text; .incbin "x"', '.section .text, "w", @progbits'):
@@ -52,6 +60,9 @@ class AssemblyValidationTests(unittest.TestCase):
 class AssemblyIntegrationTests(unittest.TestCase):
     def test_encode_instruction_returns_machine_code(self):
         self.assertEqual(encode_instruction("nop"), b"\x90")
+        self.assertEqual(
+            encode_instruction("crc32 eax, ebx", cpu="skylake"), bytes.fromhex("f20f38f1c3"),
+        )
         with self.assertRaises(ValueError):
             encode_instruction('call external_symbol')
         with self.assertRaises(ValueError):

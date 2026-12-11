@@ -19,6 +19,12 @@ _MEMORY_SIZE = re.compile(
 )
 _WIDTHS = {"byte": 8, "word": 16, "dword": 32, "qword": 64, "tword": 80,
            "oword": 128, "xmmword": 128, "ymmword": 256, "zmmword": 512}
+_ATT_WIDTHS = {"b": 8, "w": 16, "l": 32, "q": 64}
+_ATT_SIZED = frozenset({
+    "adc", "add", "and", "cmp", "dec", "div", "idiv", "imul", "inc", "mov", "mul",
+    "neg", "not", "or", "sbb", "sub", "test", "xchg", "xor",
+})
+_ATT_SUFFIXED = _ATT_SIZED.union({"call", "jmp", "lea", "pop", "push", "ret"})
 
 
 def _register_kind(name: str) -> tuple[str, int | None]:
@@ -72,7 +78,9 @@ def _split_operands(operands: str) -> list[str]:
     return pieces
 
 
-def _operand_shapes(operands: str, syntax: str) -> list[dict[str, Any]]:
+def _operand_shapes(
+    operands: str, syntax: str, memory_width: int | None,
+) -> list[dict[str, Any]]:
     pieces = _split_operands(operands)
     shapes = []
     for piece in pieces:
@@ -82,7 +90,7 @@ def _operand_shapes(operands: str, syntax: str) -> list[dict[str, Any]]:
         )
         if memory:
             size_match = _MEMORY_SIZE.search(piece)
-            width = _WIDTHS.get(size_match.group(1).lower()) if size_match else None
+            width = _WIDTHS.get(size_match.group(1).lower()) if size_match else memory_width
             shapes.append({"kind": "memory", "width": width, "register_class": None})
             continue
         register_match = _REGISTER.search(piece)
@@ -102,18 +110,21 @@ def _operand_shapes(operands: str, syntax: str) -> list[dict[str, Any]]:
 def _reference_candidates(reference: Any, mnemonic: str) -> list[dict[str, Any]]:
     if reference is None:
         return []
+    forms = []
+    offset = 0
     try:
-        result = reference.get_instruction(mnemonic, limit=100)
+        for _ in range(4):
+            pagination = {"offset": offset} if offset else {}
+            result = reference.get_instruction(mnemonic, limit=100, **pagination)
+            forms.extend(form for form in result.get("forms", []) if isinstance(form, Mapping))
+            offset = result.get("next_offset")
+            if offset is None:
+                return forms
     except (AttributeError, KeyError, LookupError, ValueError):
         return []
     except DataReferenceError:
         return []
-    if not isinstance(result, Mapping):
-        return []
-    forms = [form for form in result.get("forms", []) if isinstance(form, Mapping)]
-    if result.get("next_offset") is not None:
-        forms.append({"_truncated": True})
-    return forms
+    return [*forms, {"_truncated": True}]
 
 
 def _explicit_operands(form: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -233,14 +244,21 @@ def instruction_census(
         else:
             bytes_known = False
 
-        shapes = _operand_shapes(operands, syntax)
+        base = mnemonic[:-1] if syntax == "att" and mnemonic[-1:] in _ATT_WIDTHS else ""
+        memory_width = _ATT_WIDTHS[mnemonic[-1]] if base in _ATT_SIZED else None
+        shapes = _operand_shapes(operands, syntax, memory_width)
         if mnemonic not in candidate_cache:
             candidate_cache[mnemonic] = _reference_candidates(reference, mnemonic)
+        candidates = candidate_cache[mnemonic]
+        if not candidates and base in _ATT_SUFFIXED:
+            if base not in candidate_cache:
+                candidate_cache[base] = _reference_candidates(reference, base)
+            candidates = candidate_cache[base]
         prefix = raw_bytes[:2].lower() if isinstance(raw_bytes, str) else None
         encoding = {"62": "EVEX", "c4": "VEX", "c5": "VEX"}.get(prefix)
         canonical_shapes = shapes if syntax == "intel" else list(reversed(shapes))
         form, candidate_ids, form_status = _resolve_form(
-            candidate_cache[mnemonic], canonical_shapes, encoding,
+            candidates, canonical_shapes, encoding,
         )
         form_id = record.get("iform") or record.get("form")
         if form is not None:

@@ -19,7 +19,9 @@ class ToolLimitsTests(unittest.TestCase):
             "asm_mcp.toolchain.subprocesses.discover_tool", return_value=fixture_tool,
         ), patch(
             "asm_mcp.toolchain.subprocesses._sandbox_command",
-            side_effect=lambda _tool, _limits, _path, _outputs, args: [sys.executable, "-c", *args],
+            side_effect=lambda _tool, _limits, _path, _outputs, args, _fd: [
+                sys.executable, "-c", *args,
+            ],
         ):
             short = ToolRunner(ToolLimits(timeout_seconds=0.15))
             with short.workspace() as directory:
@@ -43,6 +45,26 @@ class ToolLimitsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ToolchainError, "regular file"):
                     runner.run("fixture", [], directory=directory)
         self.assertFalse(stage.exists())
+
+    def test_native_process_cannot_create_more_namespaces(self) -> None:
+        runner = ToolRunner()
+        python = Tool("fixture", Path("/usr/bin/python3"), "test")
+        source = (
+            "import ctypes, errno; "
+            "libc = ctypes.CDLL(None, use_errno=True); "
+            "assert libc.unshare(0) == -1 and ctypes.get_errno() == errno.EPERM"
+        )
+        if not Path("/usr/bin/bwrap").exists() or not python.path.exists():
+            self.skipTest("sandbox prerequisites are unavailable")
+        with runner.workspace() as directory, patch(
+            "asm_mcp.toolchain.subprocesses.discover_tool", return_value=python,
+        ):
+            try:
+                runner.run("fixture", ["-c", source], directory=directory)
+            except ToolchainError as error:
+                if "bwrap:" in str(error):
+                    self.skipTest(str(error))
+                raise
 
     def test_unknown_executable(self) -> None:
         with self.assertRaisesRegex(ToolchainError, "unsupported tool"):

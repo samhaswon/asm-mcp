@@ -27,6 +27,8 @@ class IntelImporterTests(unittest.TestCase):
         self.assertEqual(add["mappings"][1]["mnemonic"], "VADDPS")
         self.assertEqual(add["performance"][0]["latency"], 4.0)
         self.assertEqual(add["performance"][0]["throughput"], 0.5)
+        self.assertEqual(add["performance"][1]["microarchitecture"], "SKX")
+        self.assertIsNone(add["performance"][1]["throughput"])
         self.assertEqual(records[1]["return_type"], "int")
         self.assertEqual(records[2]["instruction_sequence"], ["FIRST", "SECOND"])
         self.assertTrue(records[2]["sequence"])

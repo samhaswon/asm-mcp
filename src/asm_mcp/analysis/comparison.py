@@ -17,6 +17,30 @@ def _selection(census: dict[str, Any]) -> Counter[tuple[str, str]]:
     )
 
 
+def _compare_censuses(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    left_selection = _selection(left)
+    right_selection = _selection(right)
+    keys = left_selection.keys() | right_selection.keys()
+    differences = [
+        {"instruction": mnemonic, "operands": operands,
+         "before_count": left_selection[(mnemonic, operands)],
+         "after_count": right_selection[(mnemonic, operands)]}
+        for mnemonic, operands in sorted(keys)
+        if left_selection[(mnemonic, operands)] != right_selection[(mnemonic, operands)]
+    ]
+    return {
+        "before": left,
+        "after": right,
+        "instruction_count_delta": right["instruction_count"] - left["instruction_count"],
+        "byte_count_delta": (
+            right["byte_count"] - left["byte_count"]
+            if right["byte_count"] is not None and left["byte_count"] is not None else None
+        ),
+        "selection_differences": differences,
+        "mca": None,
+    }
+
+
 def compare_assembly(
     before: Iterable[Any] | str,
     after: Iterable[Any] | str,
@@ -49,27 +73,7 @@ def compare_assembly(
                "features": features, "runner": runner}
     left = instruction_census(before, **options)
     right = instruction_census(after, **options)
-    left_selection = _selection(left)
-    right_selection = _selection(right)
-    keys = left_selection.keys() | right_selection.keys()
-    differences = [
-        {"instruction": mnemonic, "operands": operands,
-         "before_count": left_selection[(mnemonic, operands)],
-         "after_count": right_selection[(mnemonic, operands)]}
-        for mnemonic, operands in sorted(keys)
-        if left_selection[(mnemonic, operands)] != right_selection[(mnemonic, operands)]
-    ]
-    report: dict[str, Any] = {
-        "before": left,
-        "after": right,
-        "instruction_count_delta": right["instruction_count"] - left["instruction_count"],
-        "byte_count_delta": (
-            right["byte_count"] - left["byte_count"]
-            if right["byte_count"] is not None and left["byte_count"] is not None else None
-        ),
-        "selection_differences": differences,
-        "mca": None,
-    }
+    report = _compare_censuses(left, right)
     if mca_runner is not None:
         report["mca"] = {"before": mca_runner(before), "after": mca_runner(after)}
     elif analyze_cpu is not None:
@@ -139,7 +143,7 @@ def compare_compilers(
         output = compile_source(source, outputs=("assembly", "object"), runner=runner, **options)
         decoded = disassemble_object(output["object"], syntax="intel", runner=runner)
         compiled.append({"name": str(config.get("name", index)),
-                         "instructions": decoded["instructions"],
+                         "census": instruction_census(decoded["instructions"]),
                          "assembly": output["assembly"], "tool": output["tool"],
                          "version": output["version"], "diagnostics": output["diagnostics"]})
     if analyze_cpu is not None:
@@ -147,22 +151,19 @@ def compare_compilers(
 
         for config in compiled:
             config["mca"] = analyze_assembly(
-                _decoded_sequence(instruction_census(config["instructions"])),
+                _decoded_sequence(config["census"]),
                 cpu=analyze_cpu, syntax="intel", iterations=iterations, runner=runner,
             )
     return {
         "configurations": [
             {"name": config["name"], "tool": config["tool"], "version": config["version"],
              "diagnostics": config["diagnostics"], "assembly": config["assembly"],
-             "census": instruction_census(config["instructions"])}
+             "census": config["census"]}
             for config in compiled
         ],
         "comparisons": [
             {"left": compiled[0]["name"], "right": compiled[index]["name"],
-             **compare_assembly(
-                 compiled[0]["instructions"], compiled[index]["instructions"],
-                 runner=runner,
-             ),
+             **_compare_censuses(compiled[0]["census"], compiled[index]["census"]),
              "mca": {"before": compiled[0]["mca"], "after": compiled[index]["mca"]}
              if analyze_cpu is not None else None}
             for index in range(1, len(compiled))

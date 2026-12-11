@@ -81,7 +81,10 @@ def _measurement(element: ET.Element, architecture: str, kind: str) -> dict[str,
 
 def _instruction(element: ET.Element) -> dict[str, Any]:
     attrs = dict(element.attrib)
-    mnemonic = attrs.get("asm") or attrs.get("iclass")
+    template = attrs.get("asm", "")
+    # Keep semantic prefixes such as LOCK, while removing encoding preferences.
+    mnemonic = re.sub(r"^(?:(?:\{[^{}]+\}|REX64|data16)\s+)+", "", template.strip())
+    mnemonic = mnemonic or attrs.get("iclass")
     form = attrs.get("iform")
     if not mnemonic or not form:
         raise ValueError("uops.info instruction is missing asm or iform")

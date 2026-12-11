@@ -78,12 +78,13 @@ def analyze_assembly(
 
         runner = ToolRunner()
 
+    output_variant = "--output-asm-variant=1" if syntax == "intel" else "--output-asm-variant=0"
     arguments = [
         "--json",
         "--march=x86-64",
         f"--mcpu={cpu}",
         f"--iterations={iterations}",
-        "--output-asm-variant=1",
+        output_variant,
         "input.s",
     ]
     if syntax == "intel":
@@ -116,7 +117,7 @@ def analyze_assembly(
                 "LLVM MCA text views are supported only with the validated LLVM 18 report format"
             )
         text_arguments = [
-            "--march=x86-64", f"--mcpu={cpu}", f"--iterations={iterations}"
+            "--march=x86-64", f"--mcpu={cpu}", f"--iterations={iterations}", output_variant,
         ]
         if "bottlenecks" in text_views:
             text_arguments.append("--bottleneck-analysis")
@@ -210,6 +211,12 @@ def _validate_result(
             if not math.isfinite(value) or value < 0:
                 raise ToolchainError(f"LLVM MCA summary has invalid {name}")
             metrics[name] = value
+        for name in ("uOpsPerCycle", "DispatchWidth"):
+            value = summary.get(name)
+            if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+                metrics[name] = value
+        if "uOpsPerCycle" not in metrics and metrics["TotalCycles"]:
+            metrics["uOpsPerCycle"] = metrics["TotaluOps"] / metrics["TotalCycles"]
         census: dict[str, int] = {}
         for instruction in instructions:
             if not isinstance(instruction, str):
@@ -221,6 +228,7 @@ def _validate_result(
         parsed_regions.append({
             "name": region.get("Name", ""),
             "instruction_count": len(instructions),
+            "instructions": instructions,
             "instruction_census": dict(sorted(census.items())),
             "metrics": metrics,
             "instruction_info": info if "instruction_info" in include else [],

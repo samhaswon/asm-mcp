@@ -99,12 +99,16 @@ def _statements(line: str) -> list[str]:
             current.append(char)
         elif char == "#" or line[index:index + 2] == "//":
             break
+        elif line[index:index + 2] == "/*":
+            raise ValueError("block comments are not supported in assembly")
         elif char == ";":
             statements.append("".join(current))
             current = []
         else:
             current.append(char)
         index += 1
+    if quote:
+        raise ValueError("unterminated assembly literal")
     statements.append("".join(current))
     return statements
 
@@ -211,7 +215,7 @@ def encode_instruction(
         item.strip() for line in instruction.splitlines() for item in _statements(line)
         if item.strip()
     ]
-    if len(statements) != 1 or not re.match(r"^[a-zA-Z]+\b", statements[0]):
+    if len(statements) != 1 or not re.match(r"^[a-zA-Z][a-zA-Z0-9]*\b", statements[0]):
         raise ValueError("input must contain one instruction without labels or directives")
     label, separator, _ = statements[0].partition(":")
     if separator and _LABEL_RE.fullmatch(f"{label.rstrip()}:"):

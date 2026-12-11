@@ -17,6 +17,7 @@ from time import monotonic
 
 from asm_mcp.errors import ToolchainError
 from asm_mcp.toolchain.discovery import Tool, discover_tool
+from asm_mcp.toolchain.seccomp import Comparison, MASKED_EQUAL, UNAVAILABLE, syscall_filter
 
 _BWRAP = Path("/usr/bin/bwrap")
 _PYTHON = Path("/usr/bin/python3")
@@ -24,6 +25,9 @@ _LAUNCHER = Path(__file__).with_name("_sandbox.py").absolute()
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 _RUNTIME_DIRS = ("/usr/lib/x86_64-linux-gnu", "/usr/lib64")
 _COMPILER_DIRS = ("/usr/include", "/usr/lib/gcc", "/usr/libexec/gcc")
+# clone() namespace flags from Linux's sched.h, including CLONE_NEWTIME for completeness.
+_CLONE_NEW_FLAGS = (0x80, 0x20000, 0x02000000, 0x04000000, 0x08000000,
+                    0x10000000, 0x20000000, 0x40000000)
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,13 +63,33 @@ def _readonly(args: list[str], path: Path) -> None:
         args.extend(("--ro-bind", str(path.resolve()), str(path)))
 
 
-def _sandbox_command(tool: Tool, limits: ToolLimits, directory: Path,
-                     outputs: Sequence[str], arguments: Sequence[str]) -> list[str]:
+@contextmanager
+def _namespace_filter() -> Iterator[int]:
+    fd = os.memfd_create("asm-mcp-tool-filter")
+    try:
+        with syscall_filter() as policy:
+            for name in (b"setns", b"unshare", b"mount", b"umount2", b"pivot_root",
+                         b"fsopen", b"fsconfig", b"fsmount", b"fspick", b"open_tree",
+                         b"move_mount", b"mount_setattr"):
+                policy.deny(name)
+            policy.deny(b"clone3", action=UNAVAILABLE)
+            for flag in _CLONE_NEW_FLAGS:
+                policy.deny(b"clone", Comparison(0, MASKED_EQUAL, flag, flag))
+            policy.export(fd)
+        yield fd
+    except RuntimeError as error:
+        raise ToolchainError(str(error)) from error
+    finally:
+        os.close(fd)
+
+
+def _sandbox_command(tool: Tool, limits: ToolLimits, directory: Path, outputs: Sequence[str],
+                     arguments: Sequence[str], seccomp_fd: int) -> list[str]:
     if not _BWRAP.is_file() or not _PYTHON.is_file():
         raise ToolchainError("tool execution requires /usr/bin/bwrap and /usr/bin/python3")
     command = [
         str(_BWRAP), "--unshare-user", "--unshare-pid", "--unshare-net",
-        "--unshare-ipc", "--unshare-uts", "--disable-userns",
+        "--unshare-ipc", "--unshare-uts", "--seccomp", str(seccomp_fd),
         "--die-with-parent", "--cap-drop", "ALL", "--clearenv",
         "--setenv", "PATH", "/usr/bin", "--setenv", "LC_ALL", "C",
         "--setenv", "LANG", "C", "--setenv", "TMPDIR", "/work",
@@ -216,20 +240,23 @@ class ToolRunner:
                 not _SAFE_NAME.fullmatch(name) or (directory / name).exists() for name in outputs
             ):
                 raise ToolchainError("tool output names must be simple, unique and absent on input")
-            command = _sandbox_command(selected, self.limits, directory, outputs, arguments)
-            with subprocess.Popen(
-                command, env={"PATH": "/usr/bin", "LC_ALL": "C"}, start_new_session=True,
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            ) as process:
-                try:
-                    stdout, stderr = _bounded_communication(process, input_data, self.limits)
-                except BaseException:
+            with _namespace_filter() as seccomp_fd:
+                command = _sandbox_command(selected, self.limits, directory, outputs, arguments,
+                                           seccomp_fd)
+                with subprocess.Popen(
+                    command, env={"PATH": "/usr/bin", "LC_ALL": "C"}, start_new_session=True,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    pass_fds=(seccomp_fd,),
+                ) as process:
                     try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.wait()
-                    raise
+                        stdout, stderr = _bounded_communication(process, input_data, self.limits)
+                    except BaseException:
+                        try:
+                            os.killpg(process.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        process.wait()
+                        raise
             if stderr.startswith(b"bwrap:") or (check and process.returncode):
                 diagnostic = stderr.decode("utf-8", errors="replace").strip()
                 raise ToolchainError(f"{tool} failed (exit {process.returncode}): {diagnostic}")

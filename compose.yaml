@@ -1,0 +1,30 @@
+services:
+  asm-mcp:
+    image: ${ASM_MCP_IMAGE:-asm-mcp:initialized}
+    init: true
+    user: "10001:10001"
+    read_only: true
+    ports:
+      - "127.0.0.1:${ASM_MCP_PUBLISHED_PORT:-8080}:8080"
+    environment:
+      ASM_MCP_HOST: "0.0.0.0"
+      ASM_MCP_PORT: "8080"
+      ASM_MCP_DATABASE: /var/lib/asm-mcp/reference.sqlite3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - apparmor:${ASM_MCP_APPARMOR_PROFILE:-asm-mcp-bwrap}
+      - seccomp:${ASM_MCP_SECCOMP_PROFILE:-./docker/seccomp/default.json}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+    mem_limit: 2g
+    cpus: 2.0
+    pids_limit: 128
+    restart: unless-stopped
+    networks:
+      - private
+
+networks:
+  private:
+    driver: bridge

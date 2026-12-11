@@ -86,6 +86,10 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("microarchitectures", help="list known microarchitectures")
     _add_toolchain_commands(commands)
+    serve = commands.add_parser("serve", help="serve ASM-MCP over MCP")
+    serve.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
+    serve.add_argument("--host", help="HTTP listen address (default: 127.0.0.1)")
+    serve.add_argument("--port", type=int, help="HTTP listen port (default: 8080)")
     return parser
 
 
@@ -415,7 +419,8 @@ def _write_result(result: Any, as_json: bool) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the command-line interface.
+    """
+    Run the command-line interface.
 
     :param argv: Optional argument sequence, primarily for embedding and tests.
     :returns: Process exit status.
@@ -428,6 +433,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--offset cannot be negative")
 
     try:
+        if args.command == "serve":
+            try:
+                from asm_mcp.mcp.server import run_server
+            except ModuleNotFoundError as error:
+                if error.name == "mcp":
+                    raise RuntimeError("install the 'asm-mcp[mcp]' extra to use serve") from None
+                raise
+            run_server(args.transport, database=args.database, host=args.host, port=args.port)
+            return 0
         if args.command == "data" and args.data_command == "validate":
             result = validate_dataset(args.source, args.path, sha256=args.sha256)
         elif args.command == "data" and args.data_command == "build":

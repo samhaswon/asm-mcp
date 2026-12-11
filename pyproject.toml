@@ -12,6 +12,9 @@ license = { text = "MIT" }
 authors = [{ name = "ASM-MCP contributors" }]
 dependencies = []
 
+[project.optional-dependencies]
+mcp = ["mcp==1.30.0"]
+
 [project.scripts]
 asm-mcp = "asm_mcp.cli:main"
 

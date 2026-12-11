@@ -234,6 +234,72 @@ class ReferenceDatabase:
             for row in self._query("SELECT name FROM microarchitectures ORDER BY name")
         ]
 
+    def list_isa_extensions(self) -> list[Record]:
+        """List ISA labels represented by intrinsic and instruction reference records."""
+        result: dict[str, set[str]] = {}
+        if "intel" in self._manifests:
+            for row in self._query(
+                """SELECT DISTINCT value FROM intrinsic_filters WHERE kind = 'feature'
+                   ORDER BY value COLLATE NOCASE"""
+            ):
+                result.setdefault(row["value"], set()).add("intel_intrinsics")
+        if "uops" in self._manifests:
+            for row in self._query(
+                """SELECT DISTINCT value FROM form_filters WHERE kind = 'feature'
+                   ORDER BY value COLLATE NOCASE"""
+            ):
+                result.setdefault(row["value"], set()).add("uops_instruction_forms")
+        return [
+            {"name": name, "available_in": sorted(sources)}
+            for name, sources in sorted(result.items(), key=lambda item: item[0].casefold())
+        ]
+
+    def get_cpu_features(self, name: str) -> Record:
+        """Report authoritative feature data and measured-form evidence separately."""
+        cpu = self.resolve_microarchitecture(name)
+        rows = self._query(
+            """SELECT DISTINCT f.id, f.detail
+               FROM measurements m JOIN forms f ON f.rowid = m.form
+               WHERE m.microarchitecture = ? ORDER BY f.id""",
+            (cpu,),
+        )
+        observed: dict[str, int] = {}
+        for row in rows:
+            for feature in json.loads(row["detail"]).get("features", []):
+                observed[feature] = observed.get(feature, 0) + 1
+        return {
+            "microarchitecture": cpu,
+            "authoritative_features": None,
+            "authoritative_feature_source": None,
+            "authoritative_feature_data_available": False,
+            "measured_instruction_feature_evidence": [
+                {"feature": feature, "measured_form_count": count}
+                for feature, count in sorted(observed.items(), key=lambda item: item[0].casefold())
+            ],
+            "evidence_note": (
+                "Counts describe instruction forms with measurements in this dataset; they do "
+                "not establish a complete CPU feature set."
+            ),
+            "provenance": self._require_source("uops"),
+        }
+
+    def compare_performance(self, identifier: str, microarchitectures: Sequence[str], *,
+                            limit: int = 20, offset: int = 0) -> Record:
+        """Compare exact-source measurements without filling gaps from another CPU."""
+        if not microarchitectures or len(microarchitectures) > 16:
+            raise ReferenceError("microarchitectures must contain between 1 and 16 names")
+        results = [
+            self.get_performance(identifier, cpu, limit=limit, offset=offset)
+            for cpu in microarchitectures
+        ]
+        return {
+            "identifier": identifier,
+            "comparisons": results,
+            "comparison_note": (
+                "Missing measurements remain empty; CPU datasets are not substituted."
+            ),
+        }
+
     def resolve_microarchitecture(self, name: str) -> str:
         """
         Resolve a source CPU name or an explicitly supported alias.

@@ -1,0 +1,11 @@
+# AppArmor compatibility profile for Bubblewrap in Docker.
+# Install and load this profile on the Docker host before selecting it in Compose.
+# Docker still applies the container seccomp profile, drops all capabilities, and
+# mounts the root filesystem read-only. The tool worker adds its own seccomp filter.
+# AppArmor's unconfined mode is required here so Bubblewrap can establish nested
+# user namespaces and mount its private filesystem inside the container.
+#include <tunables/global>
+
+profile asm-mcp-bwrap flags=(unconfined) {
+    userns,
+}

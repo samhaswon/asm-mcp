@@ -18,6 +18,8 @@ class UopsImporterTests(unittest.TestCase):
         self.assertEqual(metadata["version"], "sample-1")
         self.assertEqual(metadata["publication_date"], "2026-03-29")
         self.assertTrue(records[0]["source_id"].startswith("BASE:ADD_GPRv_GPRv:01:"))
+        self.assertEqual(records[0]["mnemonic"], "ADD")
+        self.assertEqual(records[0]["source_attributes"]["asm"], "{load} ADD")
         self.assertNotEqual(records[0]["source_id"], records[1]["source_id"])
         self.assertEqual(records[0]["operands"][0]["kind"], "register")
         self.assertEqual(records[0]["operands"][0]["element_type"], None)
