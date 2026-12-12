@@ -1,4 +1,4 @@
-name: Docker build and smoke test
+name: Docker build, smoke test, and publish
 
 on:
   workflow_dispatch:
@@ -35,3 +35,18 @@ jobs:
           sudo apparmor_parser -r docker/asm-mcp-bwrap.apparmor
       - name: Test initialized MCP over HTTP
         run: ./docker/smoke.sh
+      - name: Publish dataset-free image to Docker Hub
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
+        run: |
+          if [ -z "$DOCKER_PASSWORD" ]; then
+            echo "::error::Set DOCKER_PASSWORD to a Docker Hub token with Write permission."
+            exit 1
+          fi
+          printf '%s' "$DOCKER_PASSWORD" | docker login --username samhaswon --password-stdin
+          image=docker.io/samhaswon/asm-mcp
+          docker tag asm-mcp:base "$image:sha-$GITHUB_SHA"
+          docker tag asm-mcp:base "$image:latest"
+          docker push "$image:sha-$GITHUB_SHA"
+          docker push "$image:latest"

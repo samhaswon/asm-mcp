@@ -12,7 +12,25 @@ All reference queries run against local SQLite with FTS5.
 
 ## Install
 
-Python 3.11 or newer is required. Install the project from a checkout with:
+### Docker Compose
+
+To run the MCP server with both reference datasets, use an x86-64 Linux Docker
+host with BuildKit and Docker Compose 2.17 or newer. Load the supplied AppArmor
+profile once, then download the datasets and start the service from the checkout.
+See the [Docker setup guide](docker/README.md#docker-deployment) for the host setup.
+
+```sh
+./docker/download-data.sh
+docker compose up --build -d
+```
+
+Point your MCP client at `http://127.0.0.1:8080/mcp` using Streamable HTTP.
+See [MCP deployment](docs/deployment.md) for client configuration and authentication.
+
+### Python
+
+For the CLI and Python library, install the project from a checkout using
+Python 3.11 or newer.
 
 ```sh
 python -m pip install .

@@ -87,9 +87,13 @@ diagnostics without logging source code, request bodies, or binary inputs.
 
 ## Docker CI
 
-The [Docker build and smoke test workflow](../.github/workflows/docker.yml) can
+The [Docker workflow](../.github/workflows/docker.yml) can
 run manually from the GitHub Actions tab. It builds both image variants and
-exercises the HTTP endpoint using synthetic XML fixtures.
+exercises the HTTP endpoint using synthetic XML fixtures. After a successful
+push or manual run on `main`, it publishes the dataset-free image to Docker Hub
+as `samhaswon/asm-mcp:latest` and `samhaswon/asm-mcp:sha-<commit>`. Publishing
+uses the `DOCKER_PASSWORD` GitHub secret, which must be a token with Write
+permission for the `samhaswon` Docker Hub account.
 
 ## Connect Codex
 
