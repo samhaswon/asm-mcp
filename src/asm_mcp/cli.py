@@ -179,7 +179,8 @@ def _add_toolchain_commands(commands: Any) -> None:
     compilers = compare_commands.add_parser("compilers", help="compare compiler configurations")
     _input_argument(compilers)
     compilers.add_argument("--compiler", action="append", required=True,
-                           choices=("gcc", "g++", "clang", "clang++"))
+                           choices=("gcc", "g++", "clang", "clang++"),
+                           help="repeat for each configuration, at least twice")
     compilers.add_argument("--compiler-version", action="append", type=int, default=[])
     compilers.add_argument("--optimization", action="append", default=[])
     compilers.add_argument("--cpu", action="append", default=[])

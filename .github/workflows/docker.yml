@@ -1,0 +1,37 @@
+name: Docker build and smoke test
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build dataset-free image
+        run: ./docker/build.sh base
+      - name: Stage synthetic XML fixtures
+        run: |
+          mkdir -p data/xml
+          cp tests/fixtures/intel_intrinsics_sample.xml data/xml/data-latest.xml
+          cp tests/fixtures/uops_sample.xml data/xml/instructions.xml
+      - name: Build initialized Compose image
+        run: docker compose build
+      - name: Load the Bubblewrap AppArmor profile
+        run: |
+          if ! command -v apparmor_parser >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends apparmor
+          fi
+          sudo apparmor_parser -r docker/asm-mcp-bwrap.apparmor
+      - name: Test initialized MCP over HTTP
+        run: ./docker/smoke.sh

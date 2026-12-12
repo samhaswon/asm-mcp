@@ -44,8 +44,9 @@ The `data build` command replaces the database with a snapshot. Pass both
 sources together when both datasets should be present; running it again with
 only one source creates a snapshot containing only that source. The build date records when ASM-MCP acquires the supplied local file.
 Open readers retain their current snapshot until they reopen the database.
-Rebuild snapshots with importer versions before 0.1.1 to pick up normalized
-uops.info mnemonics and ISA extension filters.
+The importer version tracks how snapshot data is produced independently of the
+application version. Rebuild snapshots created before importer 0.1.2 to pick up
+structured named uops.info execution resources and the unrolled throughput fallback.
 
 The input sources are validated and imported into a local database. Optional
 SHA-256 values can be supplied using `--intel-sha256` and `--uops-sha256`.

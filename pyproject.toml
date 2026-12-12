@@ -13,7 +13,14 @@ authors = [{ name = "ASM-MCP contributors" }]
 dependencies = []
 
 [project.optional-dependencies]
-mcp = ["mcp==1.30.0"]
+mcp = [
+    "mcp==1.30.0",
+    "anyio>=4.5",
+    "jsonschema>=4.20",
+    "pydantic>=2.11,<3",
+    "starlette>=0.27",
+    "uvicorn>=0.31.1",
+]
 
 [project.scripts]
 asm-mcp = "asm_mcp.cli:main"

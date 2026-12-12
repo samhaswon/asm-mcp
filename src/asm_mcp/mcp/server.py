@@ -165,12 +165,14 @@ def create_app(settings: Settings | None = None) -> ASGIApp:
     app = create_server(selected).streamable_http_app()
     if selected.bearer_token is None:
         return app
-    token = ("Bearer " + selected.bearer_token).encode("ascii")
+    token = selected.bearer_token.encode("ascii")
 
     async def authenticated(scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
             values = [value for key, value in scope["headers"] if key == b"authorization"]
-            if len(values) != 1 or not compare_digest(values[0], token):
+            parts = values[0].split(b" ", 1) if len(values) == 1 else []
+            if (len(parts) != 2 or parts[0].lower() != b"bearer"
+                    or not compare_digest(parts[1].lstrip(b" "), token)):
                 response = JSONResponse(
                     {"error": "Bearer authentication required."}, status_code=401,
                     headers={"WWW-Authenticate": "Bearer"},

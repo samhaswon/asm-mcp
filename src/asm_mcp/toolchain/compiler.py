@@ -9,8 +9,7 @@ if TYPE_CHECKING:
     from asm_mcp.toolchain.subprocesses import ToolRunner
 
 MAX_SOURCE_BYTES = 256 * 1024
-_COMPILERS = {"gcc": ("gcc", "c"), "clang": ("clang", "c"),
-              "g++": ("g++", "c++"), "clang++": ("clang++", "c++")}
+_COMPILERS = {"gcc": "c", "clang": "c", "g++": "c++", "clang++": "c++"}
 _OPTIMIZATIONS = {"O0", "O1", "O2", "O3", "Os", "Oz", "Og", "Ofast"}
 _ARCHITECTURES = {"x86_64": "x86_64-linux-gnu"}
 _FEATURES = {
@@ -38,7 +37,12 @@ _UNSAFE_IDENTIFIERS = {"_Pragma", "__pragma", "__has_include", "__has_embed"}
 _PP_NUMBER = re.compile(r"[0-9](?:[eEpP][+-]|'[0-9A-Za-z_]|[0-9A-Za-z_.])*")
 
 
-def _validate_source(source: str) -> None:
+def _validate_source(source: str) -> str:
+    """
+    Validate the source and return the normalized text passed to the compiler.
+
+    :param source: C or C++ source text.
+    """
     if not isinstance(source, str):
         raise ValueError("source must be text")
     try:
@@ -47,7 +51,8 @@ def _validate_source(source: str) -> None:
         raise ValueError("source must be valid UTF-8") from exc
     if len(encoded) > MAX_SOURCE_BYTES:
         raise ValueError(f"source exceeds {MAX_SOURCE_BYTES} bytes")
-    if re.search(r"\\[ \t\f\v]*(?:\r\n|[\r\n])", source):
+    source = source.replace("\r\n", "\n").replace("\r", "\n")
+    if re.search(r"\\[ \t\f\v]*\n", source):
         raise ValueError("line splicing is not supported")
     if "\x00" in source:
         raise ValueError("source must not contain null bytes")
@@ -78,11 +83,12 @@ def _validate_source(source: str) -> None:
                 for part in match.group(1).split("/")
             ):
                 raise ValueError("only relative angle-bracket system includes are supported")
+    return source
 
 
 def _sanitize_c_tokens(source: str) -> str:
     """
-    Replace comments and literals while preserving line structure for checks.
+    Replace comments with whitespace and literals with a non-whitespace marker.
     """
     result: list[str] = []
     index = 0
@@ -98,8 +104,7 @@ def _sanitize_c_tokens(source: str) -> str:
             end = source.find("*/", index + 2)
             if end < 0:
                 raise ValueError("unterminated block comment")
-            comment = source[index:end + 2]
-            result.append("".join("\n" if char == "\n" else " " for char in comment))
+            result.append(" ")
             index = end + 2
         elif (source[index] in "0123456789"
               and (index == 0 or not (source[index - 1].isalnum() or source[index - 1] == "_"))
@@ -121,8 +126,7 @@ def _sanitize_c_tokens(source: str) -> str:
                     end += 1
             else:
                 raise ValueError("unterminated string or character literal")
-            literal = source[index:end]
-            result.append("".join("\n" if char == "\n" else " " for char in literal))
+            result.append("@")
             index = end
         else:
             result.append(source[index])
@@ -143,7 +147,7 @@ def _validate_options(
 ) -> tuple[str, ...]:
     if compiler not in _COMPILERS:
         raise ValueError("compiler must be gcc, clang, g++, or clang++")
-    if language not in {"c", "c++"} or _COMPILERS[compiler][1] != language:
+    if _COMPILERS[compiler] != language:
         raise ValueError("compiler and language do not match")
     standard_pattern = (
         r"(?:gnu|c)(?:89|90|99|11|17|18|23|2x)" if language == "c"
@@ -178,7 +182,7 @@ def compile_source(
     *,
     compiler: str = "gcc",
     version: int | None = None,
-    language: str = "c",
+    language: str | None = None,
     standard: str | None = None,
     optimization: str = "O2",
     architecture: str = "x86_64",
@@ -194,7 +198,7 @@ def compile_source(
     :param source: Self-contained C or C++ source text.
     :param compiler: Installed compiler key.
     :param version: Optional exact compiler major version.
-    :param language: Either ``c`` or ``c++``.
+    :param language: Either ``c`` or ``c++``. Inferred from the compiler if omitted.
     :param standard: Explicit C or C++ language standard.
     :param optimization: Supported optimization level without the leading dash.
     :param architecture: Supported target architecture.
@@ -205,10 +209,16 @@ def compile_source(
     :param runner: Optional restricted subprocess runner.
     :returns: Result fields for requested outputs, tool metadata, and diagnostics.
     """
-    _validate_source(source)
-    string_options = (compiler, language, optimization, architecture, cpu, syntax)
+    source = _validate_source(source)
+    string_options = (compiler, optimization, architecture, cpu, syntax)
     if not all(isinstance(value, str) for value in string_options):
         raise ValueError("compiler options must use strings")
+    if compiler not in _COMPILERS:
+        raise ValueError("compiler must be gcc, clang, g++, or clang++")
+    if language is None:
+        language = _COMPILERS[compiler]
+    elif not isinstance(language, str):
+        raise ValueError("language must use a string")
     if standard is not None and not isinstance(standard, str):
         raise ValueError("standard must be a string or None")
     if isinstance(features, str) or isinstance(outputs, str):

@@ -81,7 +81,8 @@ class McpTransportTests(unittest.TestCase):
     def test_stdio_compile_inspect_and_analyze(self) -> None:
         async def invoke(session):
             compiled = await session.call_tool("compile", {
-                "source": "int increment(int x) { return x + 1; }", "outputs": ["object"],
+                "source": "int increment(int x) { auto offset = 1; return x + offset; }",
+                "compiler": "g++", "outputs": ["object"],
             })
             self.assertFalse(compiled.isError, compiled.structuredContent)
             inspected, analyzed = await asyncio.gather(
@@ -205,13 +206,18 @@ class McpTransportTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 401)
                 self.assertEqual(response.headers.get("www-authenticate"), "Bearer")
-                response = await client.post(
-                    f"http://127.0.0.1:{port}/mcp",
-                    headers={"Authorization": "Bearer test-secret-token",
-                             "Accept": "application/json, text/event-stream"},
-                    json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
-                )
-                self.assertEqual(response.status_code, 200)
+                for authorization, status in (
+                    ("Bearer test-secret-token", 200),
+                    ("bearer test-secret-token", 200),
+                    ("BEARER TEST-SECRET-TOKEN", 401),
+                ):
+                    response = await client.post(
+                        f"http://127.0.0.1:{port}/mcp",
+                        headers={"Authorization": authorization,
+                                 "Accept": "application/json, text/event-stream"},
+                        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                    )
+                    self.assertEqual(response.status_code, status)
 
         asyncio.run(run())
 

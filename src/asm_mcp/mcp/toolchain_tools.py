@@ -25,7 +25,9 @@ class CompilerConfig(BaseModel):
 
     name: Annotated[str, Field(max_length=32)] = "compiler"
     compiler: Compiler = "gcc"
-    language: Language = "c"
+    language: Annotated[
+        Language | None, Field(description="Defaults to the compiler language.")
+    ] = None
     standard: Annotated[str | None, Field(max_length=16)] = None
     optimization: Optimization = "O2"
     cpu: Annotated[str, Field(max_length=64)] = "x86-64"
@@ -71,7 +73,9 @@ def register_toolchain_tools(server: FastMCP, service: Service) -> None:
     async def compile(
         source: Annotated[str, Field(max_length=100_000)],
         compiler: Compiler = "gcc",
-        language: Language = "c",
+        language: Annotated[
+            Language | None, Field(description="Defaults to C++ for g++ or clang++, else C.")
+        ] = None,
         optimization: Optimization = "O2",
         cpu: Annotated[str, Field(max_length=64)] = "x86-64",
         syntax: Syntax = "intel",
@@ -158,8 +162,7 @@ def register_toolchain_tools(server: FastMCP, service: Service) -> None:
     ) -> CallToolResult:
         from asm_mcp.toolchain.object_inspection import inspect_object as operation
 
-        data = _decode_hex(data_hex)
-        return await service.call(operation, data, runner=service.runner)
+        return await service.call(lambda: operation(_decode_hex(data_hex), runner=service.runner))
 
     @server.tool(description="Encode an instruction; reuse data_hex with decode_instruction.")
     async def encode_instruction(
@@ -190,14 +193,15 @@ def register_toolchain_tools(server: FastMCP, service: Service) -> None:
     ) -> CallToolResult:
         from asm_mcp.toolchain.disassembler import decode_instruction as operation
 
-        data = _decode_hex(data_hex)
         return await service.call(
-            operation, data, syntax=syntax, offset=offset, runner=service.runner,
+            lambda: operation(
+                _decode_hex(data_hex), syntax=syntax, offset=offset, runner=service.runner,
+            ),
         )
 
     @server.tool(description=(
-        "Compare C/C++ with typed config_a and config_b. Example source: "
-        "int f(int x) { return x + 1; }."
+        "Compare instruction counts and selection for two C/C++ compiler configurations. "
+        "Use compile to retrieve generated assembly."
     ))
     async def compare_compilation(
         source: Annotated[str, Field(max_length=100_000)],

@@ -1,6 +1,12 @@
 services:
   asm-mcp:
     image: ${ASM_MCP_IMAGE:-asm-mcp:initialized}
+    pull_policy: never
+    build:
+      context: .
+      target: initialized-from-xml
+      additional_contexts:
+        reference_xml: ${ASM_MCP_XML_DIR:-./data/xml}
     init: true
     user: "10001:10001"
     read_only: true

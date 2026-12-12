@@ -9,7 +9,7 @@ from asm_mcp.errors import ReferenceError
 from asm_mcp.models import DatasetManifest
 
 SCHEMA_VERSION = 1
-IMPORTER_VERSION = "0.1.1"
+IMPORTER_VERSION = "0.1.2"
 
 SOURCES = {
     "intel": (

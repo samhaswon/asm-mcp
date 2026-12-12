@@ -17,9 +17,9 @@ Local datasets and the components supplied by the Python installation retain the
 | Intel Intrinsics Guide | Operator-supplied reference XML | Review the terms accompanying the [Intel download](https://www.intel.com/content/www/us/en/content-details/778560/intel-intrinsics-guide-download.html) and the [Intel terms of use](https://www.intel.com/content/www/us/en/legal/terms-of-use.html). |
 | uops.info | Operator-supplied instruction and performance XML | [uops.info XML and attribution information](https://uops.info/xml.html). The source credits Intel XED for operand information. |
 
-The repository and Python package distribute synthetic test data only. Phase 1 has no automatic
-dataset acquisition. Obtain XML from the respective source and review its terms before use or
-redistribution. Redistribution permission for the Intel and uops.info datasets has not been
+The repository and Python package distribute synthetic test data only. The
+operator-run download command fetches the XML directly from the publishers.
+Review the source terms before use or redistribution. Redistribution permission for the Intel and uops.info datasets has not been
 established. This also applies to database snapshots built from those datasets. Keep the source
 attribution with any use covered by those terms. ASM-MCP records the source, version information
 when available, and source checksum in each imported manifest.

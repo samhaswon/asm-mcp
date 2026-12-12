@@ -66,18 +66,18 @@ def tool(request_id, name, **arguments):
 
 datasets = tool(2, "get_dataset_info")["datasets"]
 assert datasets, "The smoke check requires an initialized image."
-reference_tool = (
-    "search_intrinsics" if any(item["source"] == "intel" for item in datasets)
-    else "search_instructions"
-)
-with ThreadPoolExecutor(max_workers=2) as pool:
-    reference = pool.submit(tool, 3, reference_tool, limit=1)
-    model = pool.submit(tool, 4, "analyze_assembly", assembly="add eax, ebx", iterations=5)
-    assert reference.result()["results"]
+reference_tools = {"intel": "search_intrinsics", "uops": "search_instructions"}
+with ThreadPoolExecutor(max_workers=3) as pool:
+    model = pool.submit(tool, 3, "analyze_assembly", assembly="add eax, ebx", iterations=5)
+    references = [
+        pool.submit(tool, request_id, reference_tools[item["source"]], limit=1)
+        for request_id, item in enumerate(datasets, start=4)
+    ]
+    assert all(reference.result()["results"] for reference in references)
     assert model.result()["regions"][0]["metrics"]["Instructions"] == 5
 
-compiled = tool(5, "compile", source="int f(int x) { return x + 1; }", outputs=["object"])
-assert tool(6, "inspect_object", data_hex=compiled["object_hex"])["code_size"] > 0
+compiled = tool(6, "compile", source="int f(int x) { return x + 1; }", outputs=["object"])
+assert tool(7, "inspect_object", data_hex=compiled["object_hex"])["code_size"] > 0
 print("Concurrent reference and MCA, compilation, and ELF inspection passed over Compose HTTP.")
 PY
 then

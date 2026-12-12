@@ -5,28 +5,30 @@ LLVM and Clang 18 packages, GCC 13, Python 3, Bubblewrap, and libseccomp. The
 image build context excludes reference datasets, XML sources, local credentials,
 and workspace configuration.
 
-Build the dataset-free base image with:
+Load the AppArmor profile on the Docker host once, as shown below. From the
+repository root, download the XML and start the initialized service:
 
 ```sh
-docker/build.sh base
+./docker/download-data.sh
+docker compose up --build -d
 ```
 
-Build an initialized image from a SQLite snapshot produced and checked locally:
+`ASM_MCP_XML_DIR` defaults to `./data/xml`. Keep only the two source files in
+that directory. Compose mounts it as a separate read-only build context and
+imports the files with networking disabled. The initialized image contains the
+SQLite snapshot. Run both commands again to download and build updated data.
+
+To build the dataset-free image or package a prebuilt snapshot:
 
 ```sh
-docker/build.sh initialized /absolute/path/to/reference.sqlite3
+./docker/build.sh base
+./docker/build.sh initialized /absolute/path/to/reference.sqlite3
+docker compose up --no-build -d
 ```
 
-The snapshot is passed as a BuildKit secret and copied into a root-owned,
-read-only database location only in the `initialized` target. The build checks
-SQLite integrity, schema version 1, and the `datasets` table. It never copies
-XML inputs into the image. An empty but schema-valid snapshot is accepted.
-
-Run the initialized image on the host loopback interface:
-
-```sh
-docker compose up -d
-```
+The prebuilt snapshot path is passed as a BuildKit secret with a SHA-256 cache
+key. Its build checks SQLite integrity and the expected schema. Select the
+dataset-free image with `ASM_MCP_IMAGE=asm-mcp:base` and `up --no-build`.
 
 The default published address is `http://127.0.0.1:8080/mcp`. Set
 `ASM_MCP_PUBLISHED_PORT` to change the host port. The service listens on port

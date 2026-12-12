@@ -10,6 +10,17 @@ from asm_mcp.toolchain.discovery import discover_tool
 class CompilerValidationTests(unittest.TestCase):
     def test_accepts_self_contained_source_and_standard_include(self) -> None:
         _validate_source("#include <stdint.h>\nint value(void) { return 4; }\n")
+        self.assertEqual(_validate_source("// note\r\nint value;\r"), "// note\nint value;\n")
+
+    def test_checks_directives_after_normalizing_source(self) -> None:
+        for source in (
+            "// note\r#include HEADER\n",
+            '#/* note\n */include "local.h"\n',
+            '#include "local.h" <stdint.h>\n',
+            '// note\r_Static_assert(1, "bad\rstring");',
+        ):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                _validate_source(source)
 
     def test_rejects_inline_assembly(self) -> None:
         for source in (
@@ -99,8 +110,8 @@ class CompilerValidationTests(unittest.TestCase):
         except ToolchainError as error:
             self.skipTest(f"G++ is unavailable: {error}")
         result = compile_source(
-            "#include <cstdint>\nuint64_t answer() { return 1'000; }",
-            compiler="g++", language="c++", standard="c++17", features=("avx2",),
+            "#include <cstdint>\r\nuint64_t answer() { return 1'000; }\r",
+            compiler="g++", standard="c++17", features=("avx2",),
             outputs=("object",),
         )
         self.assertTrue(result["object"].startswith(b"\x7fELF"))

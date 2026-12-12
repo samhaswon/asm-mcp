@@ -12,7 +12,8 @@ from typing import Any
 
 
 _FLOAT = re.compile(r"^-?\d+(?:\.\d+)?$")
-_PORT_GROUP = re.compile(r"(\d+)\*(FP|P|p)([0-9A-F]+)")
+_PORT_GROUP = re.compile(r"(\d+)\*((?:FP|P|p)[0-9A-F]+|[A-Z][A-Z0-9_]*)")
+_NUMBERED_PORTS = re.compile(r"(FP|P|p)([0-9A-F]+)")
 _VECTOR_REGISTER = re.compile(r"\b(?:XMM|YMM|ZMM|MM)\d+\b", re.IGNORECASE)
 
 
@@ -24,8 +25,14 @@ def _ports(value: str | None) -> list[dict[str, Any]] | None:
         match = _PORT_GROUP.fullmatch(part)
         if match is None:
             return None
-        count, prefix, port_ids = match.groups()
-        groups.append({"count": int(count), "ports": [f"{prefix}{port}" for port in port_ids]})
+        count, label = match.groups()
+        numbered = _NUMBERED_PORTS.fullmatch(label)
+        if numbered:
+            prefix, port_ids = numbered.groups()
+            ports = [f"{prefix}{port}" for port in port_ids]
+        else:
+            ports = [label]
+        groups.append({"count": int(count), "ports": ports})
     return groups
 
 
@@ -60,10 +67,10 @@ def _measurement(element: ET.Element, architecture: str, kind: str) -> dict[str,
     metrics.setdefault("ports", None)
     metrics.setdefault("uops", None)
     metrics["latency"] = _number(element.get("latency"))
-    throughput_method = "TP_loop" if element.get("TP_loop") is not None else (
-        "TP" if element.get("TP") is not None else None
+    throughput_method = next(
+        (key for key in ("TP_loop", "TP", "TP_unrolled") if metrics.get(key) is not None), None,
     )
-    metrics["throughput"] = _number(element.get(throughput_method)) if throughput_method else None
+    metrics["throughput"] = metrics[throughput_method] if throughput_method is not None else None
     metrics["throughput_method"] = throughput_method
     metrics["port_usage"] = _ports(element.get("ports"))
     metrics["units"] = {

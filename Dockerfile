@@ -46,6 +46,16 @@ EXPOSE 8080
 ENTRYPOINT ["asm-mcp"]
 CMD ["serve", "--transport", "streamable-http"]
 
+FROM base AS initialized-from-xml
+USER root
+RUN --network=none \
+    --mount=type=bind,from=reference_xml,source=/data-latest.xml,target=/tmp/data-latest.xml \
+    --mount=type=bind,from=reference_xml,source=/instructions.xml,target=/tmp/instructions.xml \
+    asm-mcp --database /var/lib/asm-mcp/reference.sqlite3 data build \
+        --intel /tmp/data-latest.xml --uops /tmp/instructions.xml \
+    && chmod 0444 /var/lib/asm-mcp/reference.sqlite3
+USER 10001:10001
+
 FROM base AS initialized
 USER root
 ARG REFERENCE_DB_SHA256

@@ -22,25 +22,24 @@ messages and stderr for diagnostics.
 
 ## Build and run the container
 
-Build the reference snapshot before constructing the initialized image. The
-snapshot step can run on any host with Python and SQLite FTS5. On the Docker host,
-[install the supplied AppArmor profile](../docker/README.md) before starting
-Compose.
+Use an x86-64 Docker host with BuildKit and Docker Compose 2.17 or newer.
+[Install the supplied AppArmor profile](../docker/README.md) once, then run these
+commands from the checkout:
 
 ```sh
-asm-mcp --database data/reference.sqlite3 data build \
-  --intel /path/to/data-latest.xml --uops /path/to/instructions.xml
-./docker/build.sh initialized data/reference.sqlite3
-docker compose up -d
+./docker/download-data.sh
+docker compose up --build -d
 ```
 
-The initialized image packages the operator's snapshot as a read-only file.
-Keep that image private according to the [dataset terms](../THIRD_PARTY_NOTICES.md).
-Rebuild the snapshot and image for dataset updates. `./docker/build.sh base`
-produces a toolchain-only image, selectable with `ASM_MCP_IMAGE=asm-mcp:base`.
-The base image reports an empty dataset list until supplied with a snapshot.
-A separate snapshot may also be mounted read-only at
-`/var/lib/asm-mcp/reference.sqlite3`.
+The download command uses `curl` to fetch the Intel Intrinsics Guide and uops.info
+XML into `data/xml/`. Set `ASM_MCP_XML_DIR` to use a different directory for both
+commands. Compose builds the checked SQLite snapshot from those files in an
+offline Docker build step. The running service reads the snapshot from the
+image. Run the same two commands to refresh both datasets.
+
+Keep the initialized image private according to the
+[dataset terms](../THIRD_PARTY_NOTICES.md). The [Docker guide](../docker/README.md)
+also covers prebuilt snapshots, the dataset-free image, and the smoke test.
 
 Compose publishes the endpoint on host loopback, runs under UID and GID 10001,
 drops capabilities, and uses a read-only root filesystem with a bounded tmpfs
@@ -86,7 +85,19 @@ and message. For a result-limit failure, narrow the query, request fewer
 output fields, or use a smaller input. By default the server logs operational
 diagnostics without logging source code, request bodies, or binary inputs.
 
+## Docker CI
+
+The [Docker build and smoke test workflow](../.github/workflows/docker.yml) can
+run manually from the GitHub Actions tab. It builds both image variants and
+exercises the HTTP endpoint using synthetic XML fixtures.
+
 ## Connect Codex
+
+If Docker runs on another machine, forward its loopback port from the client:
+
+```sh
+ssh -N -L 8080:127.0.0.1:8080 user@docker-host
+```
 
 To add the local Compose deployment as a Streamable HTTP server:
 
